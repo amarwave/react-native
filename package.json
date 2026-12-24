@@ -19,7 +19,7 @@
     "build": "tsc --project tsconfig.build.json",
     "dev": "tsc --watch",
     "lint": "tsc --noEmit",
-    "test": "echo 'No tests yet'"
+    "test": "node --test test/sdk.test.cjs"
   },
   "peerDependencies": {
     "react": ">=17.0.0",

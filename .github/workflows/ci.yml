@@ -24,7 +24,7 @@ jobs:
         run: npm run build
 
       - name: Test
-        run: npm test || true
+        run: npm test
 
   publish:
     name: Version & Publish to npm
