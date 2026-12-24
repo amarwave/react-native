@@ -4,13 +4,11 @@
   "description": "Real-time WebSocket client for AmarWave — React Native SDK with hooks and AppState handling.",
   "author": "AmarWave <mehedinaeem66@email.com>",
   "main": "dist/index.js",
-  "module": "dist/index.esm.js",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.esm.js",
-      "require": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
   },
   "files": [
@@ -42,6 +40,6 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/amarwave/amarwave-react-native.git"
+    "url": "https://github.com/amarwave/react-native.git"
   }
 }

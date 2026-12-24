@@ -5,7 +5,7 @@
  * @example
  * // Wrap your app:
  * import { AmarWaveProvider } from 'amarwave-react-native';
- * <AmarWaveProvider config={{ appKey: 'KEY', cluster: 'local' }}>
+ * <AmarWaveProvider config={{ appKey: 'KEY', cluster: 'default', forceTLS: true }}>
  *   <App />
  * </AmarWaveProvider>
  *

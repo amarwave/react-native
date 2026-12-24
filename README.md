@@ -28,7 +28,7 @@ import { AmarWaveProvider } from 'amarwave-react-native';
 
 export default function App() {
   return (
-    <AmarWaveProvider config={{ appKey: 'YOUR_APP_KEY', cluster: 'local' }}>
+    <AmarWaveProvider config={{ appKey: 'YOUR_APP_KEY', cluster: 'default', forceTLS: true }}>
       <RootNavigator />
     </AmarWaveProvider>
   );
@@ -85,7 +85,8 @@ Create a standalone client instance (not from a provider).
 ```tsx
 const { client, state, socketId } = useAmarWave({
   appKey: 'YOUR_APP_KEY',
-  cluster: 'local',
+  cluster: 'default',
+  forceTLS: true,
 });
 ```
 
@@ -105,7 +106,7 @@ await client.publish('public-chat', 'message', { text: 'Hello!' });
 ```ts
 import AmarWave from 'amarwave-react-native';
 
-const aw = new AmarWave({ appKey: 'KEY', appSecret: 'SECRET', cluster: 'local' });
+const aw = new AmarWave({ appKey: 'KEY', appSecret: 'SECRET', cluster: 'default', forceTLS: true });
 
 const ch = aw.subscribe('public-chat');
 ch.bind('message', (data) => console.log(data));
@@ -125,7 +126,7 @@ aw.destroy();
 |--------|------|---------|-------------|
 | `appKey` | `string` | **required** | Your app key |
 | `appSecret` | `string` | — | App secret for client-side HMAC auth |
-| `cluster` | `string` | `"default"` | Named cluster (`local`, `ap1`, `eu`, `us`) |
+| `cluster` | `string` | `"default"` | Named cluster (`default`, `ap1`, `ap2`, `eu`, `us`) |
 | `wsHost` | `string` | `"localhost"` | WebSocket host |
 | `wsPort` | `number` | `3001` | WS port |
 | `wssPort` | `number` | `443` | WSS port |

@@ -8,7 +8,7 @@ import type { AmarWaveProviderProps } from './hooks/useAmarWave';
  * Place near the root of your app so all screens can access it via hooks.
  *
  * @example
- * <AmarWaveProvider config={{ appKey: 'KEY', cluster: 'local' }}>
+ * <AmarWaveProvider config={{ appKey: 'KEY', cluster: 'default', forceTLS: true }}>
  *   <App />
  * </AmarWaveProvider>
  */

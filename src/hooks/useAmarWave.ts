@@ -50,7 +50,7 @@ export interface AmarWaveHookResult {
  * For app-wide sharing, use `<AmarWaveProvider>` + `useAmarWaveClient()` instead.
  *
  * @example
- * const { client, state } = useAmarWave({ appKey: 'KEY', cluster: 'local' });
+ * const { client, state } = useAmarWave({ appKey: 'KEY', cluster: 'default', forceTLS: true });
  */
 export function useAmarWave(config: AmarWaveConfig): AmarWaveHookResult {
   const clientRef = useRef<AmarWave | null>(null);
