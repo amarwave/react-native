@@ -221,6 +221,30 @@ room.bind('client-typing', (data) => console.log(data.on));
 
 After a lost connection the package joins your channels again and gets the events it missed. AmarWave keeps about the last 500 events of a channel, for up to 24 hours.
 
+## Beams: push notifications
+
+Notifications arrive also when the app is closed. They go through your own Firebase project. First upload its key file in the AmarWave dashboard under **Beams**; the [guide](https://amarwave.com/docs/beams-phones) shows each step.
+
+```js
+import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getMessaging, getToken } from '@react-native-firebase/messaging';
+import { AmarWave } from 'amarwave-react-native';
+
+const aw    = new AmarWave({ appKey: 'YOUR_APP_KEY' });
+const beams = aw.beams({ storage: AsyncStorage });
+
+// After the user allowed notifications
+await beams.start(await getToken(getMessaging()), Platform.OS);
+await beams.addInterest('news');
+
+// Link the phone to a user. Your server confirms it.
+// aw.beams({ storage: AsyncStorage, authEndpoint: 'https://your-site.com/beams/auth', auth: { headers: { Authorization: `Bearer ${login}` } } })
+// await beams.setUser('user-123');
+```
+
+Call `start` each time the app starts, and when Firebase gives a new token. Send from your server, never from the app.
+
 ## AppState handling
 
 By default (`handleAppState: true`) the SDK will:

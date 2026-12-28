@@ -15,6 +15,7 @@
  */
 
 export { AmarWave }          from './AmarWave';
+export { Beams, BeamsError } from './Beams';
 export { Channel }           from './Channel';
 export { Connection }        from './Connection';
 export { EventEmitter }      from './EventEmitter';
@@ -32,6 +33,10 @@ export { useEvent }   from './hooks/useEvent';
 
 export type {
   AmarWaveConfig,
+  BeamsConfig,
+  BeamsPlatform,
+  BeamsState,
+  BeamsStorage,
   ResolvedConfig,
   AuthOptions,
   ConnectionState,

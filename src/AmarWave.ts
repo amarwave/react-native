@@ -1,4 +1,5 @@
 import { EventEmitter }    from './EventEmitter';
+import { Beams }           from './Beams';
 import { Channel }         from './Channel';
 import { Connection }      from './Connection';
 import { hmacSHA256, uid } from './crypto';
@@ -6,6 +7,7 @@ import { CLUSTERS }        from './clusters';
 import { isLocalServer }   from './tls';
 import type {
   AmarWaveConfig,
+  BeamsConfig,
   ResolvedConfig,
   ConnectionState,
   EventListener,
@@ -176,6 +178,16 @@ export class AmarWave extends EventEmitter {
     return this._httpPublish(channelName, event, data);
   }
 
+  /** Push notifications for this app. Create it once and keep it. */
+  beams(config: BeamsConfig): Beams {
+    const url = `${this._apiOrigin()}/api/v1/beams/browser`;
+    return new Beams((path, body) => fetch(url + path, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ app_key: this._cfg.appKey, ...body }),
+    }), this._cfg.appKey, config);
+  }
+
   bind(event: 'connected' | 'disconnected' | 'connecting', fn: () => void): this;
   bind(event: 'error', fn: EventListener<Error>): this;
   bind<T = unknown>(event: string, fn: EventListener<T>): this {
@@ -184,13 +196,18 @@ export class AmarWave extends EventEmitter {
 
   // ─── HTTP publish ─────────────────────────────────────────────────────────
 
-  async _httpPublish(channelName: string, event: string, data: unknown): Promise<boolean> {
+  private _apiOrigin(): string {
     const c           = this._cfg;
     const useTLS      = this._apiTLS || c.apiPort === 443;
     const proto       = useTLS ? 'https' : 'http';
     const defaultPort = useTLS ? 443 : 80;
     const portStr     = c.apiPort === defaultPort ? '' : `:${c.apiPort}`;
-    const url         = `${proto}://${c.apiHost}${portStr}${c.apiPath}`;
+    return `${proto}://${c.apiHost}${portStr}`;
+  }
+
+  async _httpPublish(channelName: string, event: string, data: unknown): Promise<boolean> {
+    const c   = this._cfg;
+    const url = this._apiOrigin() + c.apiPath;
     try {
       const res = await fetch(url, {
         method:  'POST',

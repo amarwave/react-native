@@ -90,3 +90,28 @@ export interface Member<T = unknown> {
 
 export type EventListener<T = unknown>   = (data: T) => void;
 export type GlobalEventListener         = (event: string, data: unknown) => void;
+
+// ─── Beams ────────────────────────────────────────────────────────────────────
+
+/** Keeps a small text on the device. AsyncStorage has these functions. */
+export interface BeamsStorage {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<unknown>;
+  removeItem(key: string): Promise<unknown>;
+}
+
+export interface BeamsConfig {
+  storage: BeamsStorage;
+  /** Full address on your server that confirms the user. Needed for `setUser()`. */
+  authEndpoint?: string;
+  /** Extra headers for `authEndpoint`, such as the login token of the user. */
+  auth?: { headers?: Record<string, string> };
+}
+
+export type BeamsPlatform = 'android' | 'ios';
+
+export interface BeamsState {
+  deviceId:  string;
+  userId:    string | null;
+  interests: string[];
+}
