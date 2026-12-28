@@ -3,6 +3,7 @@ import { Channel }         from './Channel';
 import { Connection }      from './Connection';
 import { hmacSHA256, uid } from './crypto';
 import { CLUSTERS }        from './clusters';
+import { isLocalServer }   from './tls';
 import type {
   AmarWaveConfig,
   ResolvedConfig,
@@ -29,6 +30,7 @@ export class AmarWave extends EventEmitter {
   private _ws:          WebSocket | null = null;
   private _channels:    Record<string, Channel> = {};
   private _retries:     number = 0;
+  private _apiTLS:      boolean;
   private _intentional: boolean = false;
   private _actTimer:    ReturnType<typeof setTimeout> | null = null;
   private _pongTimer:   ReturnType<typeof setTimeout> | null = null;
@@ -44,7 +46,8 @@ export class AmarWave extends EventEmitter {
     super();
 
     const cluster     = config.cluster ?? 'default';
-    const useTLS      = (config.forceTLS ?? false) ||
+    const forceTLS    = config.forceTLS ?? !isLocalServer(cluster, config.wsHost ?? '');
+    const useTLS      = forceTLS ||
                         (config.enabledTransports ?? ['ws']).includes('wss');
     const clusterCfg  = CLUSTERS[cluster.toLowerCase()];
 
@@ -93,7 +96,7 @@ export class AmarWave extends EventEmitter {
       apiPort,
       apiPath:           config.apiPath            ?? '/api/v1/trigger',
       wsPath:            config.wsPath             ?? '/ws',
-      forceTLS:          config.forceTLS           ?? false,
+      forceTLS,
       cluster,
       authEndpoint:      config.authEndpoint       ?? '/broadcasting/auth',
       auth:              config.auth               ?? { headers: {} },
@@ -108,6 +111,7 @@ export class AmarWave extends EventEmitter {
     };
 
     this._cfg       = raw;
+    this._apiTLS    = config.forceTLS ?? !isLocalServer(cluster, apiHost);
     this.connection = new Connection(() => this.socketId);
 
     if (raw.handleAppState) this._registerAppState();
@@ -182,7 +186,7 @@ export class AmarWave extends EventEmitter {
 
   async _httpPublish(channelName: string, event: string, data: unknown): Promise<boolean> {
     const c           = this._cfg;
-    const useTLS      = c.forceTLS || c.apiPort === 443;
+    const useTLS      = this._apiTLS || c.apiPort === 443;
     const proto       = useTLS ? 'https' : 'http';
     const defaultPort = useTLS ? 443 : 80;
     const portStr     = c.apiPort === defaultPort ? '' : `:${c.apiPort}`;

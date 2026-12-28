@@ -31,6 +31,7 @@ export interface AmarWaveConfig {
   apiPath?: string;
   wsPath?: string;
 
+  /** @default true, and false only for a local server (localhost or a private network IP address) */
   forceTLS?: boolean;
   cluster?: ClusterName;
 
