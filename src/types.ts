@@ -72,10 +72,19 @@ export interface AmarWaveEventMap {
 
 export interface ChannelEventMap {
   subscribed: unknown;
+  member_added: Member;
+  member_removed: Member;
   error:      string | Error;
   amarwave_internal__subscription_succeeded: unknown;
   amarwave_internal__subscription_error:     string;
   [event: string]: unknown;
+}
+
+/** A person on a `presence-` channel, as in `member_added` and `member_removed`. */
+export interface Member<T = unknown> {
+  user_id:    string;
+  /** What your server signed. Not there in `member_removed`. */
+  user_info?: T;
 }
 
 export type EventListener<T = unknown>   = (data: T) => void;

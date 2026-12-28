@@ -41,6 +41,7 @@ export type {
   ChannelEventMap,
   EventListener,
   GlobalEventListener,
+  Member,
 } from './types';
 
 export type {
