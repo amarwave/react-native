@@ -36,6 +36,8 @@ export interface AmarWaveConfig {
   cluster?: ClusterName;
 
   authEndpoint?: string;
+  /** Full address on your server that confirms the user for `signin()`. Uses the headers of `auth`. */
+  userAuthEndpoint?: string;
   auth?: AuthOptions;
 
   reconnectDelay?: number;
@@ -75,6 +77,8 @@ export interface ChannelEventMap {
   subscribed: unknown;
   member_added: Member;
   member_removed: Member;
+  /** A `cache-` channel has no last event for you. */
+  cache_miss: undefined;
   error:      string | Error;
   amarwave_internal__subscription_succeeded: unknown;
   amarwave_internal__subscription_error:     string;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- New: `aw.signin()` says which user is on the connection, and `aw.user` gets the events your server sends to this user.
+- New: when your server disconnects the user, the client stays away until `connect()`.
+- New: cache channels tell `cache_miss` when there is no last event.
+
 ## 1.2.1
 
 - Fix: with only `wsHost` set, the HTTP API now uses that host too. Before, it still used amarwave.com. Set `apiHost` if your API has another host.

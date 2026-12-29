@@ -221,6 +221,33 @@ room.bind('client-typing', (data) => console.log(data.on));
 
 After a lost connection the package joins your channels again and gets the events it missed. AmarWave keeps about the last 500 events of a channel, for up to 24 hours.
 
+## Send to one user
+
+```tsx
+const aw = useAmarWaveClient();
+
+useEffect(() => {
+  const show = (order) => console.log(order);
+  aw.user.bind('new-order', show);
+  aw.signin();
+  return () => { aw.user.unbind('new-order', show); };
+}, [aw]);
+```
+
+The sign-in uses `userAuthEndpoint` in the config, a full address on your server, with the headers of `auth`. Your server answers with `{"auth": "...", "user_data": "..."}`; the AmarWave server packages make this for you with `authenticateUser`. See [Users](https://amarwave.com/docs/users).
+
+After a reconnect the package signs in again and gets the events it missed. Use `aw.connect()` to come back after your server disconnected the user.
+
+## Cache channels
+
+Put `cache-` in front of a channel name, or `private-cache-` and `presence-cache-`. AmarWave keeps the last event for 30 minutes, and a new subscriber gets it at once. If there is none, you get `cache_miss`.
+
+```tsx
+const price = aw.subscribe('cache-price');
+price.bind('update', (data) => console.log(data));
+price.bind('cache_miss', () => console.log('No price yet'));
+```
+
 ## Beams: push notifications
 
 Notifications arrive also when the app is closed. They go through your own Firebase project. First upload its key file in the AmarWave dashboard under **Beams**; the [guide](https://amarwave.com/docs/beams-phones) shows each step.

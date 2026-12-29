@@ -28,7 +28,7 @@ class FakeWebSocket {
   }
 
   reply(msg) {
-    this.onmessage?.({ data: JSON.stringify(msg) });
+    if (this.readyState !== FakeWebSocket.CLOSED) this.onmessage?.({ data: JSON.stringify(msg) });
   }
 
   send(raw) {
@@ -211,4 +211,97 @@ test('Beams saves the phone, its interests and its user', async () => {
   } finally {
     globalThis.fetch = fetch;
   }
+});
+
+test('signs in, gets its events, and stays away when the server disconnects the user', { timeout: 10000 }, async (t) => {
+  // Works like the real server for one user
+  const seen = [];
+  let sockets = 0;
+  let refuse = false;
+  class UserSocket extends FakeWebSocket {
+    constructor() { super(); sockets++; UserSocket.last = this; }
+    send(raw) {
+      const msg = JSON.parse(raw);
+      seen.push(msg);
+      if (msg.event === 'amarwave:signin') {
+        this.reply(refuse
+          ? { event: 'amarwave:error', data: { message: 'user sign-in failed', code: 4009 } }
+          : { event: 'amarwave:signin_success', data: { user_data: msg.data.user_data } });
+      }
+      if (msg.event !== 'amarwave:subscribe') return;
+      const { channel } = msg.data;
+      this.reply({ event: 'amarwave_internal:subscription_succeeded', channel, data: {}, id: '5-0' });
+      if (channel === 'cache-empty') setImmediate(() => this.reply({ event: 'amarwave:cache_miss', channel, data: {} }));
+      else this.reply({ event: 'order', channel, data: { n: 1 }, id: '6-0' });
+    }
+  }
+  let appState;
+  let network;
+  const Module = require('node:module');
+  const load = Module._load;
+  Module._load = function (name, ...rest) {
+    if (name === 'react-native') return { AppState: { addEventListener: (_, fn) => { appState = fn; return { remove() {} }; } } };
+    if (name === '@react-native-community/netinfo') return { default: { addEventListener: (fn) => { network = fn; return () => {}; } } };
+    return load.call(this, name, ...rest);
+  };
+  const { fetch } = globalThis;
+  globalThis.fetch = async (url, { body, headers }) => {
+    assert.equal(url, 'https://shop.example.com/user-auth');
+    assert.equal(headers.Authorization, 'Bearer ali');
+    assert.equal(JSON.parse(body).socket_id, '123.456');
+    return { ok: true, json: async () => ({ auth: 'k:sig', user_data: '{"id":"7","name":"Ali"}' }) };
+  };
+  t.after(() => { Module._load = load; globalThis.fetch = fetch; });
+  global.WebSocket = UserSocket;
+
+  const { AmarWave } = require('../src/AmarWave.ts');
+  const aw = new AmarWave({
+    appKey: 'k', reconnectDelay: 10, userAuthEndpoint: 'https://shop.example.com/user-auth', auth: { headers: { Authorization: 'Bearer ali' } },
+  });
+  t.after(() => aw.destroy());
+  const got = [];
+  aw.user.bind_global((event, data) => got.push([event, data]));
+  const next = () => new Promise((resolve) => { const fn = (d) => { aw.user.unbind('order', fn); resolve(d); }; aw.user.bind('order', fn); });
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  let order = next();
+  aw.signin();
+  assert.deepEqual(await order, { n: 1 });
+  assert.equal(aw.user.id, '7');
+  assert.deepEqual(got[0], ['signed_in', { id: '7', name: 'Ali' }]);
+  assert.equal(aw.channel('#server-to-user-7'), null);
+
+  // No channel, only the sign-in: it must come back too
+  assert.ok(appState && network, 'the app state and the network are watched');
+  order = next();
+  appState('background');
+  assert.equal(aw.user.id, null);
+  appState('active');
+  await order;
+  order = next();
+  network({ isConnected: false });
+  network({ isConnected: true });
+  await order;
+  assert.equal(seen.filter((m) => m.event === 'amarwave:subscribe').at(-1).data.last_event_id, '6-0');
+  await new Promise((resolve) => aw.subscribe('cache-empty').bind('cache_miss', resolve));
+
+  // The server disconnects the user: neither the app state nor the network brings it back
+  const count = sockets;
+  UserSocket.last.reply({ event: 'amarwave:disconnected', data: { reason: 'user_disconnected', code: 4009 } });
+  UserSocket.last.close();
+  appState('background');
+  appState('active');
+  network({ isConnected: false });
+  network({ isConnected: true });
+  await wait(60);
+  assert.equal(sockets, count);
+  assert.equal(aw.state, 'disconnected');
+
+  // connect() does, and a refused sign-in is told
+  refuse = true;
+  aw.bind('error', () => {});
+  const failed = new Promise((resolve) => aw.user.bind('error', resolve));
+  aw.connect();
+  assert.equal(await failed, 'user sign-in failed');
+  assert.equal(aw.user.id, null);
 });
