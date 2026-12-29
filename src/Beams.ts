@@ -102,6 +102,23 @@ export class Beams {
     });
   }
 
+  /**
+   * Tell AmarWave that somebody opened a notification, for the report in the
+   * dashboard. Pass the `data` of the Firebase message. It never fails, and does
+   * nothing with a message that is not from AmarWave.
+   */
+  opened(data: Record<string, unknown> | null | undefined): Promise<void> {
+    return this._report(data, 'opened');
+  }
+
+  /**
+   * Tell AmarWave that a notification arrived. Only for Android, where the app
+   * can see this; AmarWave does not count it for iPhones.
+   */
+  delivered(data: Record<string, unknown> | null | undefined): Promise<void> {
+    return this._report(data, 'delivered');
+  }
+
   /** Stop notifications and forget this device. */
   stop(): Promise<void> {
     return this._run(async () => {
@@ -117,6 +134,14 @@ export class Beams {
   }
 
   // ─── Utilities ────────────────────────────────────────────────────────────
+
+  private async _report(data: Record<string, unknown> | null | undefined, event: 'opened' | 'delivered'): Promise<void> {
+    const report = data?.['amarwave_report'];
+    if (typeof report !== 'string' || !report) return;
+    try {
+      await this._request('/reports', { report, event });
+    } catch { /* offline: a report is not worth an error */ }
+  }
 
   private async _save(saved: Saved | null, fcmToken: string, platform: BeamsPlatform): Promise<Saved> {
     const device = await this._post<ServerDevice>('/devices', {

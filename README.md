@@ -272,6 +272,20 @@ await beams.addInterest('news');
 
 Call `start` each time the app starts, and when Firebase gives a new token. Send from your server, never from the app.
 
+### See who opened a notification
+
+The dashboard shows how many people opened each notification when your app tells it:
+
+```ts
+import { getInitialNotification, getMessaging, onMessage, onNotificationOpenedApp } from '@react-native-firebase/messaging';
+
+onNotificationOpenedApp(getMessaging(), (message) => beams.opened(message.data)); // the app was in the background
+getInitialNotification(getMessaging()).then((message) => beams.opened(message?.data)); // the tap started the app
+
+// Optional, Android: a notification that arrived while the app is open
+onMessage(getMessaging(), async (message) => beams.delivered(message.data));
+```
+
 ## AppState handling
 
 By default (`handleAppState: true`) the SDK will:

@@ -130,7 +130,7 @@ test('TLS is on by default, and off only for a local server', () => {
 test('Beams saves the phone, its interests and its user', async () => {
   const { AmarWave } = require('../src/AmarWave.ts');
   // A small copy of the server
-  const server = { devices: {}, next: 1, calls: [] };
+  const server = { devices: {}, next: 1, calls: [], reports: [] };
   const { fetch } = globalThis;
   globalThis.fetch = async (url, { body, headers }) => {
     const req = JSON.parse(body);
@@ -140,6 +140,11 @@ test('Beams saves the phone, its interests and its user', async () => {
       return headers.Authorization === 'Bearer ali' ? answer(200, { auth: `KEY:${req.device_id}|${req.user_id}` }) : answer(404, {});
     }
     assert.equal(req.app_key, 'KEY');
+    if (url === 'https://amarwave.com/api/v1/beams/browser/reports') {
+      server.reports.push(`${req.report} ${req.event}`);
+      if (req.report === 'offline') throw new TypeError('Network request failed');
+      return answer(200, {});
+    }
     const path = url.replace('https://amarwave.com/api/v1/beams/browser/devices', '');
     if (path === '') {
       let device = server.devices[req.device_id];
@@ -208,6 +213,12 @@ test('Beams saves the phone, its interests and its user', async () => {
     await again.stop();
     assert.equal(await again.getState(), null);
     assert.deepEqual(server.devices, {});
+
+    await again.opened({ amarwave_report: 'c1', url: '/inbox' });
+    await again.delivered({ amarwave_report: 'c1' });
+    await again.opened({ amarwave_report: 'offline' });
+    for (const other of [undefined, null, {}, { amarwave_report: '' }]) await again.opened(other);
+    assert.deepEqual(server.reports, ['c1 opened', 'c1 delivered', 'offline opened']);
   } finally {
     globalThis.fetch = fetch;
   }
