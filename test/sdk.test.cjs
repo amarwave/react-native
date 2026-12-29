@@ -118,6 +118,10 @@ test('TLS is on by default, and off only for a local server', () => {
     assert.deepEqual(tls({ wsHost: host, apiHost: host, apiPort: 8000 }), on, host);
     assert.deepEqual(tls({ wsHost: host, apiHost: host, apiPort: 8000, forceTLS: false }), off, host);
   }
+  // Only wsHost: the API uses the same host
+  assert.deepEqual(urls({ wsHost: 'realtime.example.com' }), ['wss://realtime.example.com', 'https://realtime.example.com']);
+  assert.deepEqual(urls({ wsHost: '10.0.2.2', wsPort: 3001, apiPort: 8000 }), ['ws://10.0.2.2:3001', 'http://10.0.2.2:8000']);
+  assert.deepEqual(urls({ wsHost: 'realtime.example.com', apiHost: 'api.example.com' }), ['wss://realtime.example.com', 'https://api.example.com']);
   // Each address is checked by itself
   assert.deepEqual(tls({ apiHost: 'localhost', apiPort: 8000 }), [true, false]);
   assert.equal(urls({ forceTLS: false })[0], 'ws://amarwave.com');

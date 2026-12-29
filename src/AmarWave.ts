@@ -59,7 +59,7 @@ export class AmarWave extends EventEmitter {
     const baseWsUrl   = config.wsHost
       ? null
       : (useTLS ? resolvedCluster.wss : resolvedCluster.ws);
-    const baseApiUrl  = config.apiHost
+    const baseApiUrl  = config.apiHost || config.wsHost
       ? null
       : resolvedCluster.api;
 

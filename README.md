@@ -127,11 +127,11 @@ aw.destroy();
 | `appKey` | `string` | **required** | Your app key |
 | `appSecret` | `string` | — | App secret for client-side HMAC auth |
 | `cluster` | `string` | `"default"` | Named cluster (`default`, `ap1`, `ap2`, `eu`, `us`) |
-| `wsHost` | `string` | `"localhost"` | WebSocket host |
-| `wsPort` | `number` | `3001` | WS port |
+| `wsHost` | `string` | `"amarwave.com"` | WebSocket host |
+| `wsPort` | `number` | `80` | WS port |
 | `wssPort` | `number` | `443` | WSS port |
 | `apiHost` | `string` | same as wsHost | HTTP API host |
-| `apiPort` | `number` | `8000` | HTTP API port |
+| `apiPort` | `number` | `443` with TLS, else `80` | HTTP API port |
 | `forceTLS` | `boolean` | `true` | Use `wss://` and `https://`. Off by default only for a [local server](#local-development) |
 | `authEndpoint` | `string` | `"/broadcasting/auth"` | Server auth URL for private/presence channels |
 | `reconnectDelay` | `number` | `1000` | Base reconnect delay (ms) |

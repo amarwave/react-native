@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Fix: with only `wsHost` set, the HTTP API now uses that host too. Before, it still used amarwave.com. Set `apiHost` if your API has another host.
+
 ## 1.2.0
 
 - New: Beams, push notifications for your app through your own Firebase project. See `aw.beams()`.
