@@ -42,10 +42,13 @@ export interface AmarWaveConfig {
 
   reconnectDelay?: number;
   maxReconnectDelay?: number;
+  /** 0, the default, never gives up. */
   maxRetries?: number;
 
   activityTimeout?: number;
   pongTimeout?: number;
+  /** How long (ms) connecting, or one request to your auth endpoints, may take. Default 20000. */
+  connectTimeout?: number;
 
   disableStats?: boolean;
   enabledTransports?: Transport[];

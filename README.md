@@ -136,9 +136,10 @@ aw.destroy();
 | `authEndpoint` | `string` | `"/broadcasting/auth"` | Server auth URL for private/presence channels |
 | `reconnectDelay` | `number` | `1000` | Base reconnect delay (ms) |
 | `maxReconnectDelay` | `number` | `30000` | Max reconnect delay (ms) |
-| `maxRetries` | `number` | `5` | Max reconnect attempts (0 = infinite) |
-| `activityTimeout` | `number` | `120000` | Ping interval when idle (ms) |
-| `pongTimeout` | `number` | `30000` | Pong wait before reconnecting (ms) |
+| `maxRetries` | `number` | `0` | Max reconnect attempts. `0` never gives up |
+| `activityTimeout` | `number` | `25000` | Ping after this time without messages (ms) |
+| `pongTimeout` | `number` | `15000` | Pong wait before reconnecting (ms) |
+| `connectTimeout` | `number` | `20000` | How long connecting, or one request to your auth endpoint, may take (ms) |
 | `handleAppState` | `boolean` | `true` | Disconnect on background, reconnect on foreground |
 
 ---
@@ -313,9 +314,19 @@ onMessage(getMessaging(), async (message) => beams.delivered(message.data));
 
 By default (`handleAppState: true`) the SDK will:
 - **Background** — close the WebSocket to save battery and bandwidth
-- **Foreground** — reconnect automatically if channels are active
+- **Foreground** — reconnect at once and get the missed events
 
 Set `handleAppState: false` to manage this yourself.
+
+## Bad network
+
+After a lost connection the package connects again by itself and never gives up. The wait grows from 1 to 30 seconds and is partly random. Then it subscribes again, signs the user in again and gets the events it missed. A dead connection is noticed after about 40 seconds.
+
+Install `@react-native-community/netinfo` to come back at once when the network returns or changes, for example from Wi-Fi to mobile data. `aw.checkConnection()` does the same by hand.
+
+A phone may stop the connection of an app in the background. No package can prevent that. The app gets what it missed when it is opened again; use [Beams](#beams-push-notifications) for messages that must arrive while it is closed.
+
+A channel or `aw.user` gets `error` when your auth endpoint cannot be reached; the package asks again. Only a refusal, such as 403, is final.
 
 ---
 

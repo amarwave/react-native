@@ -341,3 +341,87 @@ test('live subscriber count and who is online', { timeout: 10000 }, async (t) =>
   assert.deepEqual(seen, [['online', ['1', '2']], ['offline', ['1']]]);
   assert.deepEqual(aw.user.watchlist.online, ['2']);
 });
+
+test('app in the background, network changes and a bad network', { timeout: 10000 }, async (t) => {
+  let appState;
+  let network;
+  const Module = require('node:module');
+  const load = Module._load;
+  Module._load = function (name, ...rest) {
+    if (name === 'react-native') return { AppState: { addEventListener: (_, fn) => { appState = fn; return { remove() {} }; } } };
+    if (name === '@react-native-community/netinfo') return { default: { addEventListener: (fn) => { network = fn; return () => {}; } } };
+    return load.call(this, name, ...rest);
+  };
+  // Like a phone: closing takes a while, and a dead socket says nothing at all.
+  const sockets = [];
+  let dead = false;
+  class PhoneSocket extends FakeWebSocket {
+    constructor() { super(); sockets.push(this); this.dead = dead; }
+    reply(msg) { if (!this.dead) super.reply(msg); }
+    send(raw) {
+      if (JSON.parse(raw).event === 'amarwave:ping') this.reply({ event: 'amarwave:pong', data: {} });
+      else super.send(raw);
+    }
+    close() { this.readyState = FakeWebSocket.CLOSING; setTimeout(() => super.close(), 30); }
+  }
+  let answers = [503, 200];
+  const { fetch } = globalThis;
+  globalThis.fetch = async () => {
+    const status = answers.shift();
+    if (!status) throw new TypeError('Network request failed');
+    return { ok: status === 200, status, json: async () => ({ auth: 'k:sig' }) };
+  };
+  t.after(() => { Module._load = load; globalThis.fetch = fetch; });
+  global.WebSocket = PhoneSocket;
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const until = async (what, check) => { for (let i = 0; !check(); i++) { assert.ok(i < 200, `timeout: ${what}`); await wait(5); } };
+
+  const { AmarWave } = require('../src/AmarWave.ts');
+  const aw = new AmarWave({ appKey: 'k', reconnectDelay: 5, maxReconnectDelay: 20, pongTimeout: 40, connectTimeout: 60, authEndpoint: 'https://shop.example.com/auth' });
+  t.after(() => aw.destroy());
+  aw.bind('error', () => {});
+  network({ isConnected: null, type: 'unknown' });
+  network({ isConnected: true, type: 'wifi' });
+  assert.equal(sockets.length, 0);
+  const room = aw.subscribe('private-room').bind('error', () => {});
+  await until('subscribed after a failed login', () => room.subscribed);
+
+  // Closed and opened again before the old socket is gone
+  answers = [200];
+  appState('background');
+  assert.equal(aw.state, 'disconnected');
+  appState('active');
+  await until('subscribed again', () => room.subscribed);
+  await wait(60);
+  assert.equal(room.subscribed, true, 'the old socket must not close the new connection');
+  assert.equal(sockets.length, 2);
+
+  // From Wi-Fi to mobile data: the old connection is dead
+  answers = [200];
+  sockets[1].dead = true;
+  network({ isConnected: true, type: 'cellular' });
+  await until('a new connection', () => sockets.length === 3 && room.subscribed);
+
+  // No network: it waits, and the background does not change that
+  network({ isConnected: false, type: 'none' });
+  appState('background');
+  appState('active');
+  await wait(60);
+  assert.equal(sockets.length, 3);
+  dead = true; // the first try hangs
+  network({ isConnected: true, type: 'cellular' });
+  await until('a try that hangs', () => sockets.length === 4);
+  dead = false;
+  answers = [200];
+  await until('back', () => room.subscribed);
+
+  // After disconnect() nothing brings it back
+  aw.disconnect();
+  const count = sockets.length;
+  appState('background');
+  appState('active');
+  network({ isConnected: false, type: 'none' });
+  network({ isConnected: true, type: 'wifi' });
+  await wait(60);
+  assert.equal(sockets.length, count);
+});
