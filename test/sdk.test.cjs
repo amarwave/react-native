@@ -316,3 +316,28 @@ test('signs in, gets its events, and stays away when the server disconnects the 
   assert.equal(await failed, 'user sign-in failed');
   assert.equal(aw.user.id, null);
 });
+
+test('live subscriber count and who is online', { timeout: 10000 }, async (t) => {
+  class LiveSocket extends FakeWebSocket {
+    send(raw) {
+      const { event, data: { channel } } = JSON.parse(raw);
+      if (event !== 'amarwave:subscribe') return;
+      this.reply({ event: 'amarwave_internal:subscription_succeeded', channel, data: {} });
+      setImmediate(() => {
+        this.reply({ event: 'amarwave_internal:watchlist_events', data: { events: [{ name: 'online', user_ids: ['1', '2'] }, { name: 'offline', user_ids: ['1'] }] } });
+        this.reply({ event: 'amarwave_internal:subscription_count', channel, data: { subscription_count: 125 } });
+      });
+    }
+  }
+  global.WebSocket = LiveSocket;
+  const { AmarWave } = require('../src/AmarWave.ts');
+  const aw = new AmarWave({ appKey: 'k' });
+  t.after(() => aw.destroy());
+  const seen = [];
+  aw.user.watchlist.bind_global((event, ids) => seen.push([event, ids]));
+  const news = aw.subscribe('news');
+  assert.equal(await new Promise((resolve) => news.bind('subscription_count', resolve)), 125);
+  assert.equal(news.subscriptionCount, 125);
+  assert.deepEqual(seen, [['online', ['1', '2']], ['offline', ['1']]]);
+  assert.deepEqual(aw.user.watchlist.online, ['2']);
+});

@@ -238,6 +238,29 @@ The sign-in uses `userAuthEndpoint` in the config, a full address on your server
 
 After a reconnect the package signs in again and gets the events it missed. Use `aw.connect()` to come back after your server disconnected the user.
 
+## Online status
+
+Your server gives the IDs of up to 100 users in `watchlist` when it confirms the sign-in. The app first learns who of them is online, then every change.
+
+```js
+aw.user.watchlist.bind('online', (ids) => console.log('Online:', ids));
+aw.user.watchlist.bind('offline', (ids) => console.log('Offline:', ids));
+aw.signin();
+```
+
+`aw.user.watchlist.online` has the IDs that are online now. See [Online Status](https://amarwave.com/docs/online-status).
+
+## Live subscriber count
+
+Turn on "Live subscriber count" in the settings of your app.
+
+```js
+const live = aw.subscribe('live-match');
+live.bind('subscription_count', (count) => console.log(count + ' watching now'));
+```
+
+It counts connections and works on all channels except presence channels. See [Live Subscriber Count](https://amarwave.com/docs/live-count).
+
 ## Cache channels
 
 Put `cache-` in front of a channel name, or `private-cache-` and `presence-cache-`. AmarWave keeps the last event for 30 minutes, and a new subscriber gets it at once. If there is none, you get `cache_miss`.

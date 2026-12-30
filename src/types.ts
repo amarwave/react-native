@@ -79,6 +79,8 @@ export interface ChannelEventMap {
   member_removed: Member;
   /** A `cache-` channel has no last event for you. */
   cache_miss: undefined;
+  /** How many connections are on the channel now. */
+  subscription_count: number;
   error:      string | Error;
   amarwave_internal__subscription_succeeded: unknown;
   amarwave_internal__subscription_error:     string;

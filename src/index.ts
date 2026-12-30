@@ -18,7 +18,7 @@ export { AmarWave }          from './AmarWave';
 export { Beams, BeamsError } from './Beams';
 export { Channel }           from './Channel';
 export { Connection }        from './Connection';
-export { User }              from './User';
+export { User, Watchlist }              from './User';
 export { EventEmitter }      from './EventEmitter';
 export { CLUSTERS }          from './clusters';
 export { AmarWaveProvider }  from './AmarWaveProvider';
