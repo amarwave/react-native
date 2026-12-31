@@ -425,3 +425,62 @@ test('app in the background, network changes and a bad network', { timeout: 1000
   await wait(60);
   assert.equal(sockets.length, count);
 });
+
+test('a network that blocks WebSocket: connects without it', { timeout: 10000 }, async (t) => {
+  let tries = 0;
+  global.WebSocket = class {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    constructor() { this.readyState = 0; tries++; setImmediate(() => { this.readyState = 3; this.onerror?.({}); this.onclose?.({ code: 1006 }); }); }
+    close() {}
+  };
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  const posts = [];
+  let waiting = [];
+  let wake = () => {};
+  let n = 1;
+  const push = (...m) => { waiting.push(...m); wake(); };
+  global.fetch = async (url, { body, signal }) => {
+    const action = new URL(url).pathname.replace('/ws/poll/', '');
+    const reply = (value, status = 200) => ({ ok: status < 300, status, text: async () => (value ? JSON.stringify(value) : '') });
+    posts.push([action, body && JSON.parse(body)]);
+    if (action === 'open') {
+      n = 1;
+      return reply({ session: 'secret', n, messages: [{ event: 'amarwave:connection_established', data: '{"socket_id":"1.5"}' }] });
+    }
+    if (action === 'send') {
+      for (const m of JSON.parse(body).messages) {
+        if (m.event === 'amarwave:subscribe') push({ event: 'amarwave_internal:subscription_succeeded', channel: m.data.channel, data: '{}' });
+      }
+      return reply(null, 204);
+    }
+    if (action === 'receive') {
+      if (!waiting.length) await new Promise((resolve, reject) => { wake = resolve; signal.onabort = () => reject(new Error('aborted')); });
+      return reply({ n: ++n, messages: waiting.splice(0) });
+    }
+    return reply(null, 204);
+  };
+
+  const { AmarWave } = require('../src/AmarWave.ts');
+  const aw = new AmarWave({ appKey: 'k', wsHost: 'blocked.test' });
+  t.after(() => aw.disconnect());
+  const errors = [];
+  aw.bind('error', (e) => errors.push(e.message));
+  const news = aw.subscribe('news');
+  await news.once('subscribed');
+  assert.equal(aw.transport, 'http');
+  const order = news.once('order');
+  push({ event: 'order', channel: 'news', data: '{"n":1}', id: '1-0' });
+  assert.deepEqual(await order, { n: 1 });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(posts[0][0], 'open');
+
+  aw.disconnect();
+  assert.deepEqual(posts.at(-1), ['close', { session: 'secret' }]);
+  waiting = [];
+  aw.connect();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(aw.state, 'connected');
+  assert.equal(tries, 1, 'the block is remembered');
+});

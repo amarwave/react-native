@@ -50,6 +50,12 @@ export interface AmarWaveConfig {
   /** How long (ms) connecting, or one request to your auth endpoints, may take. Default 20000. */
   connectTimeout?: number;
 
+  /**
+   * On a network that blocks WebSocket, connect with normal HTTPS requests instead.
+   * @default true
+   */
+  fallback?: boolean;
+
   disableStats?: boolean;
   enabledTransports?: Transport[];
 

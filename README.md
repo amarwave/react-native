@@ -140,6 +140,7 @@ aw.destroy();
 | `activityTimeout` | `number` | `25000` | Ping after this time without messages (ms) |
 | `pongTimeout` | `number` | `15000` | Pong wait before reconnecting (ms) |
 | `connectTimeout` | `number` | `20000` | How long connecting, or one request to your auth endpoint, may take (ms) |
+| `fallback` | `boolean` | `true` | Connect with HTTPS requests when the network blocks WebSocket |
 | `handleAppState` | `boolean` | `true` | Disconnect on background, reconnect on foreground |
 
 ---
@@ -327,6 +328,18 @@ Install `@react-native-community/netinfo` to come back at once when the network 
 A phone may stop the connection of an app in the background. No package can prevent that. The app gets what it missed when it is opened again; use [Beams](#beams-push-notifications) for messages that must arrive while it is closed.
 
 A channel or `aw.user` gets `error` when your auth endpoint cannot be reached; the package asks again. Only a refusal, such as 403, is final.
+
+### Networks that block WebSocket
+
+Some office, school and hotel networks block WebSocket. When it does not open within 5 seconds, the package connects with normal HTTPS requests instead, by itself. Everything works the same. On a busy channel the events then arrive in groups, up to one second late.
+
+It goes back to WebSocket when that works again.
+
+```ts
+aw.transport; // 'websocket', 'http' or null when not connected
+
+new AmarWave({ appKey: 'YOUR_APP_KEY', fallback: false }); // only WebSocket
+```
 
 ---
 
