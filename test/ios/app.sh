@@ -7,6 +7,8 @@ cd "${RUNNER_TEMP:-/tmp}"
 npx --yes @react-native-community/cli@20.0.0 init CallTest --version 0.83.10 --skip-install --skip-git-init
 cd CallTest
 npm install --no-audit --no-fund "../$pack" @livekit/react-native@^3.2.0 @livekit/react-native-webrtc@^150.2.0 livekit-client@^2.26.3
+[ "$VERSION" = old ] && npm install --no-audit --no-fund amarwave-react-native@1.9.0
+grep -c smallFirstPacket node_modules/amarwave-react-native/ios/AmarWaveCall.m || true
 cp "$here/app.js" index.js
 plist=ios/CallTest/Info.plist
 /usr/libexec/PlistBuddy -c 'Add :UIBackgroundModes array' -c 'Add :UIBackgroundModes:0 string audio' -c 'Add :UIBackgroundModes:1 string voip' \

@@ -2,7 +2,7 @@ name: iPhone
 
 on:
   push:
-    branches: [main, iphone-ringing]
+    branches: [main, iphone-ringing, iphone-without-udp]
     paths: ["ios/**", "src/calls/**", "test/ios/**", "*.podspec", ".github/workflows/iphone.yml"]
   workflow_dispatch:
 
@@ -30,11 +30,14 @@ jobs:
           xcrun simctl spawn booted "$RUNNER_TEMP/ringing"
 
   app:
-    name: App for the ${{ matrix.for }}
+    name: App for the ${{ matrix.for }}, ${{ matrix.version }}
+    env: { VERSION: "${{ matrix.version }}" }
     strategy:
       fail-fast: false
       matrix:
         for: [simulator, iphone]
+        version: [new, old]
+        exclude: [{ for: iphone, version: old }]
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -50,25 +53,25 @@ jobs:
       - if: matrix.for == 'simulator'
         uses: actions/upload-artifact@v4
         with:
-          name: app
+          name: app-${{ matrix.version }}
           path: app.tgz
           retention-days: 3
 
   # On another Mac, with iOS 18: the simulator of iOS 26 is too slow on these computers.
   calls:
-    name: Calls in the simulator, ${{ matrix.net }}
+    name: Calls in the simulator, ${{ matrix.version }}, ${{ matrix.net }}
     needs: app
     runs-on: macos-15
     strategy:
       fail-fast: false
-      matrix: { net: [udp, tcp] }
+      matrix: { net: [udp, tcp], version: [new, old] }
     timeout-minutes: 30
     env: { NET: "${{ matrix.net }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: app
+          name: app-${{ matrix.version }}
           path: ${{ runner.temp }}
       - run: tar -xzf "$RUNNER_TEMP/app.tgz" -C "$RUNNER_TEMP"
       - name: Answer eight calls
