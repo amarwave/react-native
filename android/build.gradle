@@ -1,0 +1,23 @@
+apply plugin: 'com.android.library'
+
+def fromApp(name, fallback) {
+  rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback
+}
+
+android {
+  namespace "io.amarwave.reactnative"
+  compileSdkVersion fromApp('compileSdkVersion', 34)
+
+  defaultConfig {
+    minSdkVersion fromApp('minSdkVersion', 24)
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_1_8
+    targetCompatibility JavaVersion.VERSION_1_8
+  }
+}
+
+dependencies {
+  implementation "com.facebook.react:react-native:+"
+}

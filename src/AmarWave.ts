@@ -4,7 +4,7 @@ import { User }            from './User';
 import { Channel }         from './Channel';
 import { Connection }      from './Connection';
 import { hmacSHA256, uid } from './crypto';
-import { CLUSTERS }        from './clusters';
+import { CLUSTERS, hostAndPort } from './clusters';
 import { isLocalServer }   from './tls';
 import { BLOCKED_FOR, isBlocked, PollSocket, setBlocked } from './PollSocket';
 import type {
@@ -62,6 +62,7 @@ export class AmarWave extends EventEmitter {
   // NetInfo subscription handle
   private _netInfoUnsub: (() => void) | null = null;
   private _background: boolean = false;
+  private _open: boolean = false; // stay connected in the background, for a call
   private _offline: boolean = false;
   private _network: string | undefined;
 
@@ -91,21 +92,11 @@ export class AmarWave extends EventEmitter {
     let apiPort = config.apiPort ?? (useTLS ? 443 : 80);
 
     if (baseWsUrl) {
-      try {
-        const p = new URL(baseWsUrl);
-        wsHost  = p.hostname;
-        wsPort  = parseInt(p.port) || (useTLS ? 443 : 80);
-        wssPort = parseInt(new URL(resolvedCluster.wss).port) || 443;
-      } catch { wsHost = 'amarwave.com'; }
+      [wsHost, wsPort] = hostAndPort(baseWsUrl);
+      wssPort = hostAndPort(resolvedCluster.wss)[1];
     }
 
-    if (baseApiUrl) {
-      try {
-        const p = new URL(baseApiUrl);
-        apiHost = p.hostname;
-        apiPort = parseInt(p.port) || (baseApiUrl.startsWith('https') ? 443 : 80);
-      } catch { apiHost = wsHost; }
-    }
+    if (baseApiUrl) [apiHost, apiPort] = hostAndPort(baseApiUrl);
 
     if (!apiHost) apiHost = wsHost;
 
@@ -256,6 +247,19 @@ export class AmarWave extends EventEmitter {
   }
 
   // ─── HTTP publish ─────────────────────────────────────────────────────────
+
+  /** Protocol, host and port of the HTTP API, as `https://amarwave.com`. */
+  get apiUrl(): string {
+    return this._apiOrigin();
+  }
+
+  /** @internal A call needs the connection also in the background. */
+  _keepOpen(on: boolean): void {
+    if (this._open === on) return;
+    this._open = on;
+    if (on) this.checkConnection();
+    else if (this._background && this._wanted) this._drop('background');
+  }
 
   private _apiOrigin(): string {
     const c           = this._cfg;
@@ -565,7 +569,7 @@ export class AmarWave extends EventEmitter {
 
   /** Connecting waits until the app is open and has a network. */
   private get _paused(): boolean {
-    return this._background || this._offline;
+    return (this._background && !this._open) || this._offline;
   }
 
   /** Ends the attempt without WebSocket, unless it is `socket`. */
@@ -721,7 +725,7 @@ export class AmarWave extends EventEmitter {
         } else if (nextState === 'background') {
           // Saves battery and data. What is missed comes after the reconnect.
           this._background = true;
-          if (this._wanted) this._drop('background');
+          if (this._wanted && !this._open) this._drop('background');
         }
       });
     } catch {

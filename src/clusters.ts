@@ -40,3 +40,9 @@ export const CLUSTERS: Partial<Record<ClusterName, ClusterEntry>> = {
 };
 
 export type { ClusterEntry };
+
+/** Not with `new URL()`: since React Native 0.80 its `hostname` is empty for ws:// and wss://. */
+export function hostAndPort(url: string): [string, number] {
+  const [, scheme, host, port] = /^(\w+):\/\/([^:/]+):?(\d*)/.exec(url)!;
+  return [host!, Number(port) || (/^(wss|https)$/.test(scheme!) ? 443 : 80)];
+}

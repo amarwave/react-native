@@ -92,6 +92,23 @@ test('members, client events and missed events', { timeout: 10000 }, async (t) =
   assert.equal(FakeWebSocket.sent.at(-1).last_event_id, '7-0');
 });
 
+test('finds the server with the URL of React Native 0.80, which gives no hostname for wss://', () => {
+  const { AmarWave } = require('../src/AmarWave.ts');
+  const { URL } = globalThis;
+  globalThis.URL = class {
+    constructor(url) { this.url = url; }
+    get hostname() { return this.url.match(/^https?:\/\/([^:/?#]+)/)?.[1] ?? ''; }
+    get port() { return this.url.match(/:(\d+)(?=[/?#]|$)/)?.[1] ?? ''; }
+  };
+  try {
+    const aw = new AmarWave({ appKey: 'k' });
+    assert.match(aw._buildWsURL(), /^wss:\/\/amarwave\.com\/ws\?/);
+    assert.equal(aw.apiUrl, 'https://amarwave.com');
+  } finally {
+    globalThis.URL = URL;
+  }
+});
+
 test('TLS is on by default, and off only for a local server', () => {
   const { AmarWave } = require('../src/AmarWave.ts');
   const urls = (config) => {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0
+
+- New: audio and video calls for two people or a group, also with websites. Import `amarwave-react-native/calls`. See the README.
+- A call goes on in the background and with a locked phone.
+- Android: a call rings while the app is closed or the phone is locked, with Answer and Decline. It uses Beams.
+- New: `aw.apiUrl`, the address of the HTTP API.
+- Fix: with React Native 0.80 or newer the client did not connect when `wsHost` was not set.
+
 ## 1.7.0
 
 - New: works on networks that block WebSocket. When it does not open within 5 seconds, the client connects with normal HTTPS requests, and goes back to WebSocket when that works again. Turn it off with `fallback: false`.

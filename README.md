@@ -311,10 +311,205 @@ getInitialNotification(getMessaging()).then((message) => beams.opened(message?.d
 onMessage(getMessaging(), async (message) => beams.delivered(message.data));
 ```
 
+## Audio and video calls
+
+For two people or a group, between apps and websites. AmarWave rings the others and carries the picture and sound. Import `amarwave-react-native/calls`; an app without calls does not get bigger.
+
+Open your app in the dashboard, then **Calls**, and turn on the switch. Then open **App Keys** and choose what the key of your server allows: audio calls only, or audio and video calls. Your server needs the two addresses of the [calls guide](https://amarwave.com/docs/calls-guide), the same as for a website.
+
+### 1. Install
+
+```bash
+npm install amarwave-react-native @livekit/react-native @livekit/react-native-webrtc livekit-client
+```
+
+Calls use the camera and microphone, so they do not work in Expo Go. Build the app again after these steps.
+
+**Android** — `android/app/src/main/AndroidManifest.xml`:
+
+```xml
+<!-- The call goes on in the background, with a notification -->
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<!-- Bluetooth headsets -->
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+<application>
+  <service
+    android:name="io.amarwave.reactnative.CallService"
+    android:foregroundServiceType="microphone"
+    android:exported="false" />
+</application>
+```
+
+and in `MainApplication.kt`, in `onCreate()` right after `super.onCreate()`:
+
+```kotlin
+LiveKitReactNative.setup(this, AudioType.CommunicationAudioType())
+// import com.livekit.reactnative.LiveKitReactNative
+// import com.livekit.reactnative.audio.AudioType
+```
+
+Google Play asks what the microphone service is for: a call that goes on when the user leaves the app.
+
+**iPhone** — `Info.plist`:
+
+```xml
+<key>NSCameraUsageDescription</key>
+<string>For video calls</string>
+<key>NSMicrophoneUsageDescription</key>
+<string>For calls</string>
+<key>UIBackgroundModes</key>
+<array><string>audio</string></array>
+```
+
+and call `LivekitReactNative.setup()` first in `application(_:didFinishLaunchingWithOptions:)` of `AppDelegate.swift`, with `import livekit_react_native`. Then run `pod install`.
+
+### 2. Your app
+
+```tsx
+import { AmarWave } from 'amarwave-react-native';
+import { AmarWaveCalls, CallView, useCall, type Call } from 'amarwave-react-native/calls';
+
+const auth = { headers: { Authorization: `Bearer ${token}` } }; // the login of your user
+const aw = new AmarWave({ appKey: 'YOUR_APP_KEY', userAuthEndpoint: 'https://example.com/broadcasting/user-auth', auth });
+aw.connect();
+aw.signin();
+
+const calls = new AmarWaveCalls(aw, { authEndpoint: 'https://example.com/call/auth', auth });
+
+function CallScreen({ call }: { call: Call }) {
+  useCall(call); // draws again when something changes
+  if (call.state === 'incoming') {
+    return (
+      <View>
+        <Text>{call.from} is calling</Text>
+        <Button title="Answer" onPress={() => call.accept().catch((e) => Alert.alert(e.message))} />
+        <Button title="Decline" onPress={() => call.reject()} />
+      </View>
+    );
+  }
+  return (
+    <View style={{ flex: 1 }}>
+      <CallView call={call} style={{ flex: 1 }} />
+      <Button title={call.muted ? 'Unmute' : 'Mute'} onPress={() => (call.muted ? call.unmute() : call.mute())} />
+      <Button title="Hang up" onPress={() => call.hangUp()} />
+    </View>
+  );
+}
+
+// I call somebody
+const call = await calls.start(['karim'], { video: true }); // throws: no camera, not allowed, ...
+// Somebody calls me
+calls.on('incoming', (call) => setCall(call));
+// Over
+call.on('ended', (reason) => setCall(null));
+```
+
+Make `aw` and `calls` once, not inside a component.
+
+### Calls
+
+| | |
+|---|---|
+| `calls.start(to, { video })` | Call one user or a list. Without `video`, a call with sound only |
+| `calls.on('incoming', fn)` | Somebody calls |
+| `calls.current` | The call that rings or runs in this app, or `null` |
+
+| One call | |
+|---|---|
+| `accept()`, `reject()`, `hangUp()` | Answer or leave |
+| `mute()`, `unmute()`, `muted` | Own microphone |
+| `cameraOn()`, `cameraOff()`, `cameraIsOn` | Own camera |
+| `switchCamera()`, `frontCamera` | Front or back camera |
+| `setSpeaker(on)`, `speaker` | Loudspeaker, or the small speaker at the ear. A headset is used by itself |
+| `changeToVideo()` | Change an audio call to video. The others turn on their camera with `cameraOn()` |
+| `add(to)` | Ring more people. A call of two becomes a group |
+| `muteUser(id)`, `removeUser(id)`, `endForAll()` | Only for the user who started the call |
+| `id`, `from`, `video`, `state`, `people`, `speaking`, `isMuted(id)`, `endReason` | What is going on |
+
+`state` is `incoming`, `connecting`, `connected`, `reconnecting` or `ended`. The events are `state`, `people`, `media`, `speaking` and `ended`.
+
+| Component | |
+|---|---|
+| `<CallView call name style />` | Everybody. `name` turns a user ID into a name |
+| `<CallVideo call userId style fit onTop>` | The picture of one user, for a design of your own. Its children are shown while there is no picture |
+
+### In the background
+
+The sound goes on when the user opens another app or locks the phone. The camera waits until your app is open again. Android shows a notification with a button to hang up; change its words:
+
+```ts
+new AmarWaveCalls(aw, {
+  authEndpoint: 'https://example.com/call/auth',
+  notification: { title: 'Call', text: 'Tap to go back to the call', hangUp: 'Hang up', icon: 'ic_call' }, // icon: a drawable of your app
+});
+```
+
+From Android 13 the notification shows only when the user allows notifications. Ask before the first call: `PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS')`. The call goes on without it too.
+
+When the user closes the app, the call ends for them. `notification: false` turns the service off; then Android may stop the call in the background.
+
+### Ringing while the app is closed (Android)
+
+The phone wakes up and rings, also when it is locked. The user sees who is calling, with Answer and Decline. AmarWave sends the message through [Beams](#beams-push-notifications), so your app needs Firebase and a phone that is linked to the user:
+
+```ts
+const beams = aw.beams({ storage: AsyncStorage, authEndpoint: 'https://example.com/beams/auth', auth });
+await beams.start(fcmToken, 'android');
+await beams.setUser('karim');
+```
+
+Add to `AndroidManifest.xml`:
+
+```xml
+<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+<application>
+  <receiver
+    android:name="io.amarwave.reactnative.CallPush"
+    android:permission="com.google.android.c2dm.permission.SEND"
+    android:exported="true">
+    <intent-filter>
+      <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+    </intent-filter>
+  </receiver>
+  <activity
+    android:name="io.amarwave.reactnative.RingActivity"
+    android:launchMode="singleTask"
+    android:taskAffinity=""
+    android:excludeFromRecents="true"
+    android:theme="@android:style/Theme.Material.NoActionBar"
+    android:exported="false" />
+</application>
+```
+
+When the user answers, your app opens and gets the call in `incoming`, already with the state `connecting`: show the call, not the question. Make `aw` and `calls` when the app starts, without waiting for the user, and ask for the microphone and camera before the first call. Over a locked phone your app can be seen until the call ends, so show only the call there.
+
+```ts
+calls.setNames({ sara: 'Sara Khan' }); // shown when the closed app rings; without it, the user ID
+
+if (!(await calls.canFillLockScreen())) calls.openLockScreenSettings(); // Android 14 and newer
+```
+
+Without that permission the call rings as a notification. It needs the notification permission in both cases. The words can be changed with `ringing: { audio, video, answer, decline, channel, icon }` in `AmarWaveCalls`; `ringing: false` turns it off.
+
+Your own code for push messages also gets these messages. Leave out those with `data.amarwave_call`. Google Play asks what the full screen permission is for: incoming calls.
+
+Android delivers nothing to an app that the user stopped with "Force stop", until it is opened again. Some phones also hold messages back to save battery.
+
+### Good to know
+
+- On an iPhone a user rings only while your app is open and signed in. On Android see above.
+- After 45 seconds the call is missed.
+- While your app is open, it plays the ringtone itself. React Native's `Vibration` works without another package.
+- On a bad network the call comes back by itself. After 30 seconds without network it ends.
+- How many people a call can have depends on your plan.
+
 ## AppState handling
 
 By default (`handleAppState: true`) the SDK will:
-- **Background** — close the WebSocket to save battery and bandwidth
+- **Background** — close the WebSocket to save battery and bandwidth, but not during a call
 - **Foreground** — reconnect at once and get the missed events
 
 Set `handleAppState: false` to manage this yourself.
@@ -345,7 +540,7 @@ new AmarWave({ appKey: 'YOUR_APP_KEY', fallback: false }); // only WebSocket
 
 ## Notes
 
-- **No native modules required** — pure JavaScript, works with Expo and bare React Native.
+- **No native modules required** — pure JavaScript, works with Expo and bare React Native. Only [calls](#audio-and-video-calls) need native parts.
 - **Pure-JS HMAC-SHA256** — no `crypto.subtle` dependency, safe on Hermes and JSC.
 - **WebSocket** — uses React Native's built-in global `WebSocket`.
 - **fetch** — uses React Native's built-in `fetch`.

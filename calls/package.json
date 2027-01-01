@@ -1,0 +1,4 @@
+{
+  "main": "../dist/calls/index.js",
+  "types": "../dist/calls/index.d.ts"
+}
