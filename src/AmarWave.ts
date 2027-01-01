@@ -63,6 +63,8 @@ export class AmarWave extends EventEmitter {
   private _netInfoUnsub: (() => void) | null = null;
   private _background: boolean = false;
   private _open: boolean = false; // stay connected in the background, for a call
+  private _beams: Beams[] = [];
+  private _iphone: string | undefined; // the address of this iPhone for calls
   private _offline: boolean = false;
   private _network: string | undefined;
 
@@ -233,11 +235,20 @@ export class AmarWave extends EventEmitter {
   /** Push notifications for this app. Create it once and keep it. */
   beams(config: BeamsConfig): Beams {
     const url = `${this._apiOrigin()}/api/v1/beams/browser`;
-    return new Beams((path, body) => fetch(url + path, {
+    const beams = new Beams((path, body) => fetch(url + path, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ app_key: this._cfg.appKey, ...body }),
     }), this._cfg.appKey, config);
+    this._beams.push(beams);
+    if (this._iphone) beams._setCallToken(this._iphone);
+    return beams;
+  }
+
+  /** @internal `AmarWaveCalls` has the address of this iPhone for calls. */
+  _callToken(token: string): void {
+    this._iphone = token;
+    this._beams.forEach((beams) => beams._setCallToken(token));
   }
 
   bind(event: 'connected' | 'disconnected' | 'connecting', fn: () => void): this;

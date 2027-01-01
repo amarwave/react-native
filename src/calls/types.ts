@@ -29,8 +29,9 @@ export interface CallsConfig {
    */
   notification?: CallNotification | false;
   /**
-   * Android: the words of a call that rings while the app is closed or the phone is
-   * locked. It needs Beams, see the guide. `false`: ring only while the app is open.
+   * The words of a call that rings while the app is closed or the phone is locked.
+   * It needs Beams, see the guide. `false`: ring only while the app is open.
+   * An iPhone has its own words and uses only `icon`.
    */
   ringing?: CallRinging | false;
 }
@@ -46,7 +47,10 @@ export interface CallRinging {
   decline?: string;
   /** The name of these notifications in the settings of the phone. @default "Incoming calls" */
   channel?: string;
-  /** Name of an image in `res/drawable`, white on transparent. Without it, the icon of the app. */
+  /**
+   * Name of an image, white on transparent: in `res/drawable`, and for the iPhone in the
+   * asset catalog, 120 x 120 pixels. Without it, the icon of the app.
+   */
   icon?: string;
 }
 
@@ -83,6 +87,8 @@ export interface AmarWaveClient {
   readonly apiUrl: string;
   /** Stay connected in the background, or stop doing so. */
   _keepOpen(on: boolean): void;
+  /** The address of this iPhone for calls, for Beams. */
+  _callToken(token: string): void;
   readonly user: {
     readonly id: string | null;
     bind(event: string, fn: (data: any) => void): unknown;

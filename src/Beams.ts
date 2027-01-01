@@ -6,6 +6,8 @@ export type BeamsRequest = (path: string, body: Record<string, unknown>) => Prom
 interface Saved extends BeamsState {
   token:    string;
   fcmToken: string;
+  /** The address of an iPhone for calls. */
+  voipToken?: string;
   platform: BeamsPlatform;
   savedAt:  number;
 }
@@ -19,6 +21,8 @@ interface ServerDevice {
 
 /** Known devices tell the server once a day that they still exist. */
 const REFRESH_MS = 24 * 60 * 60 * 1000;
+/** So long Apple may take to give the address for calls. */
+const CALL_TOKEN_MS = 20_000;
 
 /** An error from Beams. `status` is the HTTP status, or 0 when there was no answer. */
 export class BeamsError extends Error {
@@ -43,6 +47,8 @@ export class BeamsError extends Error {
 export class Beams {
   private readonly _storageKey: string;
   private _queue: Promise<unknown> = Promise.resolve();
+  private _voip: string | undefined;
+  private _voipCame: (() => void) | undefined;
 
   /** @internal Use `aw.beams()`. */
   constructor(private readonly _request: BeamsRequest, appKey: string, private readonly _cfg: BeamsConfig) {
@@ -58,13 +64,20 @@ export class Beams {
   /**
    * Save this device. Call it each time the app starts, and when Firebase gives
    * a new token. `platform` is `Platform.OS`.
+   *
+   * An iPhone that only rings for calls needs no Firebase: pass `null`, after
+   * `new AmarWaveCalls()`. With both, this device gets notifications and calls.
    */
-  start(fcmToken: string, platform: string): Promise<BeamsState> {
+  start(fcmToken: string | null, platform: string): Promise<BeamsState> {
     return this._run(async () => {
       if (platform !== 'android' && platform !== 'ios') throw new BeamsError('platform must be "android" or "ios".');
+      if (!fcmToken) {
+        if (platform !== 'ios') throw new BeamsError('Pass the token of Firebase.');
+        await this._callToken();
+      }
       const saved = await this._load();
-      if (!saved || saved.fcmToken !== fcmToken || Date.now() - saved.savedAt >= REFRESH_MS) {
-        await this._save(saved, fcmToken, platform);
+      if (!saved || saved.fcmToken !== (fcmToken ?? '') || this._newVoip(saved) || Date.now() - saved.savedAt >= REFRESH_MS) {
+        await this._save(saved, fcmToken ?? '', platform);
       }
       return (await this.getState())!;
     });
@@ -133,7 +146,30 @@ export class Beams {
     });
   }
 
+  /** @internal The address of this iPhone for calls came, or is a new one. */
+  _setCallToken(token: string): void {
+    this._voip = token;
+    this._voipCame?.();
+    this._run(async () => { // `start()` may have been before
+      const saved = await this._load();
+      if (saved?.platform === 'ios' && this._newVoip(saved)) await this._save(saved, saved.fcmToken, 'ios');
+    }).catch((e) => console.warn('[AmarWave] This iPhone does not ring while the app is closed:', (e as Error).message));
+  }
+
   // ─── Utilities ────────────────────────────────────────────────────────────
+
+  private _newVoip(saved: Saved): boolean {
+    return this._voip !== undefined && this._voip !== saved.voipToken;
+  }
+
+  private async _callToken(): Promise<void> {
+    if (this._voip) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await new Promise<void>((resolve, reject) => {
+      this._voipCame = resolve;
+      timer = setTimeout(() => reject(new BeamsError('This iPhone got no address for calls. Create AmarWaveCalls first, and see the guide.')), CALL_TOKEN_MS);
+    }).finally(() => { clearTimeout(timer); this._voipCame = undefined; });
+  }
 
   private async _report(data: Record<string, unknown> | null | undefined, event: 'opened' | 'delivered'): Promise<void> {
     const report = data?.['amarwave_report'];
@@ -144,12 +180,14 @@ export class Beams {
   }
 
   private async _save(saved: Saved | null, fcmToken: string, platform: BeamsPlatform): Promise<Saved> {
+    const voipToken = platform === 'ios' ? this._voip ?? saved?.voipToken : undefined;
     const device = await this._post<ServerDevice>('/devices', {
-      fcm_token: fcmToken,
+      ...(fcmToken && { fcm_token: fcmToken }),
+      ...(voipToken && { voip_token: voipToken }),
       platform,
       ...(saved && { device_id: saved.deviceId, token: saved.token }),
     });
-    return this._store(device, { token: saved?.token ?? '', fcmToken, platform });
+    return this._store(device, { token: saved?.token ?? '', fcmToken, voipToken, platform });
   }
 
   /** Change the device. A device that the server deleted is saved again first. */
@@ -225,11 +263,12 @@ export class Beams {
     }
   }
 
-  private async _store(device: ServerDevice, known: Pick<Saved, 'token' | 'fcmToken' | 'platform'>): Promise<Saved> {
+  private async _store(device: ServerDevice, known: Pick<Saved, 'token' | 'fcmToken' | 'voipToken' | 'platform'>): Promise<Saved> {
     const saved: Saved = {
       deviceId:  device.device_id,
       token:     device.token ?? known.token,
       fcmToken:  known.fcmToken,
+      voipToken: known.voipToken,
       platform:  known.platform,
       userId:    device.user_id || null,
       interests: device.interests,

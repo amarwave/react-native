@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0
+
+- New, beta: a call rings on an iPhone while the app is closed or the phone is locked, like a normal phone call, with Answer and Decline. You need an Apple key in the dashboard under Beams, and two settings in Xcode. See the README. Without them nothing changes.
+- New: `beams.start(null, 'ios')` links an iPhone for calls, without Firebase.
+- README: the two lines that `ios/Podfile` needs, so that `pod install` finds LiveKit.
+
 ## 1.8.0
 
 - New: audio and video calls for two people or a group, also with websites. Import `amarwave-react-native/calls`. See the README.

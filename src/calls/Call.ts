@@ -61,6 +61,8 @@ export class Call extends Emitter<CallEvents> {
   private _stopPhone: (() => void) | null = null;
   private _timer: ReturnType<typeof setTimeout> | undefined;
   private _accepting = false;
+  /** Muted on the lock screen of the iPhone, maybe before the call is connected. */
+  private _phoneMuted = false;
   private _phone: typeof Phone;
 
   /** @internal */
@@ -116,8 +118,11 @@ export class Call extends Emitter<CallEvents> {
     this._accepting = true;
     this._set('connecting');
     let tracks: LiveKit.LocalTrack[] = [];
+    // Behind the lock screen of an iPhone: the camera comes when the user opens the app.
+    this.background = this._phone.isHidden();
+    this._cameraWaits = this.background && this.video;
     try {
-      tracks = await getTracks(this._phone, this.video);
+      tracks = await getTracks(this._phone, this.video && !this.background);
       if ((this.state as CallState) === 'ended') throw new CallsError('This call is over');
       const { call, pass } = await this._do('accept');
       this._apply(call);
@@ -181,6 +186,16 @@ export class Call extends Emitter<CallEvents> {
 
   private async _setMicrophone(on: boolean): Promise<void> {
     await this._need().localParticipant.setMicrophoneEnabled(on);
+    this._phoneMuted = !on;
+    this._phone.showMuted(!on);
+  }
+
+  /** @internal */
+  _muteByPhone(muted: boolean): void {
+    this._phoneMuted = muted;
+    if (this.state === 'connected' || this.state === 'reconnecting') {
+      void this._room?.localParticipant.setMicrophoneEnabled(!muted).catch((e) => console.warn('[AmarWave] microphone:', e));
+    }
   }
 
   private async _setCamera(on: boolean): Promise<void> {
@@ -342,16 +357,19 @@ export class Call extends Emitter<CallEvents> {
     this._speaker = this.video;
     this._stopPhone = lk.startPhone(this.video, this._calls._config.notification,
       (next) => this._appState(next), () => { void this.hangUp().catch(() => { /* AmarWave notices it by itself */ }); });
+    if (this.background && !lk.isHidden()) this.background = false; // opened before somebody listened
     try {
       await room.connect(pass.url, pass.token);
       for (const track of tracks) {
         if (this._room !== room) return;
+        if (this._phoneMuted && track.kind === 'audio') await (track as LiveKit.LocalAudioTrack).mute(); // nobody hears the first moment
         await room.localParticipant.publishTrack(track);
       }
       if (this._room !== room) return;
       clearTimeout(this._timer);
       this._set('connected');
-      this._restCamera(); // the user left the app while it connected
+      if (this._phoneMuted !== this.muted) this._muteByPhone(this._phoneMuted); // pressed in the last moment
+      this._restCamera(); // the user left the app while it connected, or opened it
     } catch (e) {
       if (this._room !== room) return;
       console.warn('[AmarWave] call:', e);
@@ -389,6 +407,7 @@ export class Call extends Emitter<CallEvents> {
 
   private _restCamera(): void {
     const { background } = this;
+    if (this.state === 'connecting') return; // it comes again when connected
     if (background ? !this.cameraIsOn : !this._cameraWaits) return;
     const early = this._rest !== undefined; // Android has taken the camera, but it was not turned off here
     clearTimeout(this._rest);
@@ -403,7 +422,8 @@ export class Call extends Emitter<CallEvents> {
 
   private async _cameraTo(on: boolean): Promise<void> {
     try {
-      await this._room?.localParticipant.setCameraEnabled(on);
+      if (on && !this._camera()) await this._setCamera(true);
+      else await this._room?.localParticipant.setCameraEnabled(on);
     } catch (e) {
       console.warn('[AmarWave] camera:', e);
     }
@@ -423,8 +443,8 @@ export class Call extends Emitter<CallEvents> {
     this._stopPhone?.();
     this._stopPhone = null;
     this.speaking = [];
-    this._calls._over(this);
     this.endReason = reason;
+    this._calls._over(this);
     this._set('ended');
     this._emit('ended', reason);
   }

@@ -1,6 +1,6 @@
 /** What calls use of the phone and of LiveKit. */
-import { AppRegistry, AppState, DeviceEventEmitter, NativeModules, Platform } from 'react-native';
-import { AndroidAudioTypePresets, AudioSession, registerGlobals } from '@livekit/react-native';
+import { AppRegistry, AppState, DeviceEventEmitter, NativeEventEmitter, NativeModules, Platform } from 'react-native';
+import { AndroidAudioTypePresets, AudioSession, registerGlobals, setupIOSAudioManagement, type AppleAudioConfiguration } from '@livekit/react-native';
 import type { CallNotification, CallRinging } from './types';
 
 export { createLocalTracks, Room, RoomEvent, Track, VideoPresets } from 'livekit-client';
@@ -24,24 +24,59 @@ interface Native {
 }
 const native = (): Native | undefined => (android ? NativeModules.AmarWaveCall as Native | undefined : undefined);
 
-/** @internal A call that the user answered on the lock screen or in the notification. */
+/** Our iPhone code, which rings with CallKit. Missing until the app is built again. */
+interface Apple {
+  setRinging(api: string | null, texts: CallRinging | null): void;
+  setNames(names: Record<string, string>): void;
+  token(): Promise<string | null>;
+  ring(call: Answered): Promise<boolean>;
+  takeAnswered(): Promise<string | null>;
+  over(id: string, reason: string): void;
+  setMuted(muted: boolean): void;
+  hasHeadset(): Promise<boolean>;
+}
+const apple = (): Apple | undefined => (Platform.OS === 'ios' ? NativeModules.AmarWaveCall as Apple | undefined : undefined);
+
+/** @internal A call that the phone rings for, or that the user answered there. */
 export interface Answered {
   id: string; video: boolean; by: string; user: string; key: string; version: number;
 }
 
-/** Ring while the app is closed, or not. `answered` hears that the user answered there. */
-export function setRinging(api: string, texts: CallRinging | false | undefined, answered: () => void): void {
-  native()?.setRinging(texts === false ? null : api, texts || null);
-  if (android) DeviceEventEmitter.addListener('AmarWaveCallAnswer', answered);
+/** What the user does on the lock screen, in the notification, or in the calls of the iPhone. */
+export interface RingingEvents {
+  answered(): void;
+  /** iPhone only, as the next two: Android has its own notification during a call. */
+  hangUp(): void;
+  mute(muted: boolean): void;
+  /** The address of this iPhone for calls. Beams gives it to AmarWave. */
+  token(token: string): void;
 }
-export const setNames = (names: Record<string, string>): void => native()?.setNames(names);
-export const takeAnswered = async (): Promise<Answered | null> => JSON.parse(await native()?.takeAnswered() ?? 'null');
+
+/** Ring while the app is closed, or not. */
+export function setRinging(api: string, texts: CallRinging | false | undefined, on: RingingEvents): void {
+  (native() ?? apple())?.setRinging(texts === false ? null : api, texts || null);
+  if (android) DeviceEventEmitter.addListener('AmarWaveCallAnswer', on.answered);
+  const iphone = apple();
+  if (!iphone) return;
+  const events = new NativeEventEmitter(NativeModules.AmarWaveCall);
+  events.addListener('AmarWaveCallAnswer', on.answered);
+  events.addListener('AmarWaveCallHangUp', on.hangUp);
+  events.addListener('AmarWaveCallMute', on.mute);
+  if (texts === false) return;
+  events.addListener('AmarWaveCallToken', on.token);
+  void iphone.token().then((token) => { if (token) on.token(token); });
+}
+export const setNames = (names: Record<string, string>): void => (native() ?? apple())?.setNames(names);
+export const takeAnswered = async (): Promise<Answered | null> => JSON.parse(await (native() ?? apple())?.takeAnswered() ?? 'null');
 export const stopRinging = (id: string): void => native()?.stopRinging(id);
 /**
- * Runs `fn` when the user sees the app. On Android the push message rings before that,
- * also when the app is still connected in the background.
+ * Runs `fn` when the app itself must ring. On Android that is when the user sees the app:
+ * the push message rings before that, also when the app is still connected in the
+ * background. An iPhone rings for the app at any time. Without the push, it does so now.
  */
-export function whenShown(fn: (waited: boolean) => void): void {
+export function whenShown(call: Answered, fn: (waited: boolean) => void): void {
+  const iphone = apple();
+  if (iphone) return void iphone.ring(call).catch(() => false).then((rings) => { if (!rings) fn(false); });
   if (!android || AppState.currentState === 'active') return fn(false);
   const sub = AppState.addEventListener('change', (state) => {
     if (state !== 'active') return;
@@ -49,7 +84,16 @@ export function whenShown(fn: (waited: boolean) => void): void {
     fn(true);
   });
 }
-export const callOver = (): void => native()?.over();
+export function callOver(id: string, reason: string): void {
+  native()?.over();
+  apple()?.over(id, reason);
+}
+/** The app is in another call. The iPhone must not go on showing this one. */
+export const notAnswered = (id: string): void => apple()?.over(id, 'could not connect');
+/** The iPhone shows that the microphone is off, also on the lock screen. */
+export const showMuted = (muted: boolean): void => apple()?.setMuted(muted);
+/** iOS gives no camera to an app that the user does not see. Android shows the app over the lock screen. */
+export const isHidden = (): boolean => Platform.OS === 'ios' && AppState.currentState === 'background';
 export const canFillLockScreen = async (): Promise<boolean> => await native()?.canFillLockScreen() ?? true;
 export const openLockScreenSettings = (): void => native()?.openLockScreenSettings();
 
@@ -78,28 +122,44 @@ export function startPhone(
     done();
     if (android && notification !== false) service?.stop();
     subs.forEach((s) => s.remove());
-    void sound.then(() => AudioSession.stopAudioSession()).catch(() => { /* off already */ });
+    if (android) void sound.then(() => AudioSession.stopAudioSession()).catch(() => { /* off already */ });
   };
 }
 
+/**
+ * LiveKit turns the sound of an iPhone on and off by itself, or finds it on when the user
+ * answered with CallKit. Here only how: as a call, and not together with music.
+ */
+function appleSound(speaker: boolean): AppleAudioConfiguration {
+  const how: AppleAudioConfiguration = {
+    audioCategory: 'playAndRecord',
+    audioCategoryOptions: speaker ? ['allowBluetooth', 'defaultToSpeaker'] : ['allowBluetooth'],
+    audioMode: speaker ? 'videoChat' : 'voiceChat',
+  };
+  setupIOSAudioManagement(speaker, { recording: how, playout: how });
+  return how;
+}
+
 async function startSound(video: boolean): Promise<void> {
+  if (!android) return void appleSound(video);
   await AudioSession.configureAudio({
     android: {
       audioTypeOptions: AndroidAudioTypePresets.communication,
       preferredOutputList: ['bluetooth', 'headset', ...(video ? ['speaker', 'earpiece'] as const : ['earpiece', 'speaker'] as const)],
     },
-    ios: { defaultOutput: video ? 'speaker' : 'earpiece' },
   });
   await AudioSession.startAudioSession();
 }
 
 /** Is a headset there? Its user does not want the loudspeaker without asking. */
-export const hasHeadset = async (): Promise<boolean> =>
-  android && (await AudioSession.getAudioOutputs()).some((o) => o === 'bluetooth' || o === 'headset');
+export const hasHeadset = async (): Promise<boolean> => (android
+  ? (await AudioSession.getAudioOutputs()).some((o) => o === 'bluetooth' || o === 'headset')
+  : await apple()?.hasHeadset() ?? false);
 
 /** Returns whether the loudspeaker is on now: a tablet has no small speaker at the ear. */
 export async function setSpeaker(on: boolean): Promise<boolean> {
   if (!android) {
+    await AudioSession.setAppleAudioConfiguration(appleSound(on));
     await AudioSession.selectAudioOutput(on ? 'force_speaker' : 'default');
     return on;
   }

@@ -50,7 +50,12 @@ export class AmarWaveCalls extends Emitter<CallsEvents> {
     if (!/^https?:/.test(_config?.authEndpoint ?? '')) throw new CallsError('authEndpoint must be a full address, as https://example.com/call/auth');
     _aw.user.bind('aw-call', (view: CallView) => this._news(view));
     _aw.user.bind('signed_in', () => { void this.current?._refresh(); });
-    this._phone.setRinging(_aw.apiUrl, _config.ringing, () => { void this._answered(); });
+    this._phone.setRinging(_aw.apiUrl, _config.ringing, {
+      answered: () => { void this._answered(); },
+      hangUp: () => { void this.current?.hangUp().catch(() => { /* AmarWave notices it by itself */ }); },
+      mute: (muted) => this.current?._muteByPhone(muted),
+      token: (token) => _aw._callToken(token),
+    });
     void this._answered(); // the answer may have started this app
   }
 
@@ -62,8 +67,8 @@ export class AmarWaveCalls extends Emitter<CallsEvents> {
   }
 
   /**
-   * Android: the names that a closed app shows when it rings, by user ID. They are
-   * kept on the phone. Call it again when they change.
+   * The names that a phone shows when it rings by itself, by user ID. They are kept
+   * on the phone. Call it again when they change.
    */
   setNames(names: Record<string, string>): void {
     this._phone.setNames(names);
@@ -129,7 +134,7 @@ export class AmarWaveCalls extends Emitter<CallsEvents> {
     this.current = this._untold = call;
     this._aw._keepOpen(true);
     if (!this._held) return this._tell();
-    this._phone.whenShown(async (waited) => {
+    this._phone.whenShown({ id: view.id, video: view.video, by: view.by, user: me, key: view.key ?? '', version: view.version }, async (waited) => {
       if (waited) await this._answered(); // the answer may have opened the app
       if (this._untold !== call) return;
       this._phone.stopRinging(call.id); // it rings here now
@@ -150,7 +155,7 @@ export class AmarWaveCalls extends Emitter<CallsEvents> {
     const it = await this._phone.takeAnswered().catch(() => null);
     const me = this._aw.user.id;
     if (!it) return;
-    if (me && me !== it.user) return this._phone.callOver(); // somebody else uses this phone now
+    if (me && me !== it.user) return this._phone.callOver(it.id, 'ended'); // somebody else uses this phone now
     this._held = false;
     let call = this.current;
     if (!call && !this._starting) {
@@ -158,7 +163,7 @@ export class AmarWaveCalls extends Emitter<CallsEvents> {
       this.current = this._untold = call;
       this._aw._keepOpen(true);
     }
-    if (call?.id !== it.id) return;
+    if (call?.id !== it.id) return this._phone.notAnswered(it.id);
     const done = call._answer();
     this._tell(); // after the state has changed: the user is not asked again
     await done;
@@ -170,7 +175,7 @@ export class AmarWaveCalls extends Emitter<CallsEvents> {
     this.current = null;
     if (this._untold === call) this._untold = null;
     this._aw._keepOpen(this._starting);
-    this._phone.callOver();
+    this._phone.callOver(call.id, call.endReason ?? '');
   }
 
   /** @internal Asks the customer's server, then AmarWave rings. */

@@ -1,0 +1,71 @@
+name: iPhone
+
+on:
+  push:
+    branches: [main, iphone-ringing]
+    paths: ["ios/**", "src/calls/**", "test/ios/**", "*.podspec", ".github/workflows/iphone.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ringing:
+    name: Ringing
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile for the simulator
+        run: >
+          xcrun -sdk iphonesimulator clang -fobjc-arc -fmodules -Wall -Werror=incompatible-pointer-types -target arm64-apple-ios15.1-simulator
+          -I ios ios/AmarWaveRinging.m test/ios/ringing.m -o "$RUNNER_TEMP/ringing"
+      - name: Start a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | node -p "Object.entries(JSON.parse(require('fs').readFileSync(0)).devices).filter(([k]) => k.includes('iOS')).flatMap(([, d]) => d).filter((d) => d.name.startsWith('iPhone')).at(-1).udid")
+          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID"
+      - name: Test
+        run: |
+          node test/ios/server.mjs & sleep 1
+          xcrun simctl spawn booted "$RUNNER_TEMP/ringing"
+
+  app:
+    name: App for the ${{ matrix.for }}
+    strategy:
+      fail-fast: false
+      matrix:
+        for: [simulator, iphone]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci && npm run build
+      - name: Build a new app with the package and LiveKit
+        run: bash test/ios/app.sh ${{ matrix.for }}
+      - if: matrix.for == 'simulator'
+        run: tar -czf app.tgz -C "$RUNNER_TEMP/CallTest/build-simulator/Build/Products/Release-iphonesimulator" CallTest.app
+      - if: matrix.for == 'simulator'
+        uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: app.tgz
+          retention-days: 3
+
+  # On another Mac, with iOS 18: the simulator of iOS 26 is too slow on these computers.
+  calls:
+    name: Calls in the simulator
+    needs: app
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: ${{ runner.temp }}
+      - run: tar -xzf "$RUNNER_TEMP/app.tgz" -C "$RUNNER_TEMP"
+      - name: Answer eight calls
+        run: bash test/ios/run.sh

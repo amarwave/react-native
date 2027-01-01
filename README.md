@@ -363,7 +363,14 @@ Google Play asks what the microphone service is for: a call that goes on when th
 <array><string>audio</string></array>
 ```
 
-and call `LivekitReactNative.setup()` first in `application(_:didFinishLaunchingWithOptions:)` of `AppDelegate.swift`, with `import livekit_react_native`. Then run `pod install`.
+and call `LivekitReactNative.setup()` first in `application(_:didFinishLaunchingWithOptions:)` of `AppDelegate.swift`, with `import livekit_react_native`.
+
+Then add these two lines at the top of `ios/Podfile` and run `pod install`. LiveKit has its media part in its own list; without them CocoaPods finds no `LiveKitWebRTC`:
+
+```ruby
+source 'https://github.com/livekit/podspecs.git'
+source 'https://cdn.cocoapods.org/'
+```
 
 ### 2. Your app
 
@@ -498,9 +505,39 @@ Your own code for push messages also gets these messages. Leave out those with `
 
 Android delivers nothing to an app that the user stopped with "Force stop", until it is opened again. Some phones also hold messages back to save battery.
 
+### Ringing while the app is closed (iPhone, beta)
+
+The iPhone rings like a normal phone call, also when it is locked: with the name, Answer and Decline. AmarWave sends the message straight to Apple, without Firebase. You need a paid Apple developer account.
+
+1. Create a key with "Apple Push Notifications service (APNs)" in your Apple account, and add it in the AmarWave dashboard under **Beams**, "Calls on iPhones".
+2. In Xcode, under "Signing & Capabilities", add **Push Notifications**, and **Background Modes** with "Audio" and "Voice over IP". `Info.plist` then has:
+
+```xml
+<key>UIBackgroundModes</key>
+<array>
+  <string>audio</string>
+  <string>voip</string>
+</array>
+```
+
+3. Run `pod install` and build the app again. Your `AppDelegate` needs nothing for it.
+4. Link the iPhone to the user, after `new AmarWaveCalls()`:
+
+```ts
+const beams = aw.beams({ storage: AsyncStorage, authEndpoint: 'https://example.com/beams/auth', auth });
+await beams.start(null, 'ios'); // with a Firebase token in place of null, it also gets notifications
+await beams.setUser('karim');
+```
+
+Make `aw` and `calls` when the app starts, without waiting for the user. An answered call comes in `incoming` with the state `connecting`: show the call, not the question. Ask for the microphone and camera before the first call.
+
+On an iPhone this ringing is also used while your app is open, so your own ring screen is not shown there. `incoming` comes after the user answered. Only when iOS cannot ring, as with "Do Not Disturb", the open app gets `incoming` with the state `incoming` and rings itself.
+
+`calls.setNames()` gives the names. `ringing: { icon }` is an image of your asset catalog, and `ringing: false` turns it off. When a video call is answered on the lock screen, the camera starts when the user opens your app. The simulator has no such ringing, there your app rings itself.
+
 ### Good to know
 
-- On an iPhone a user rings only while your app is open and signed in. On Android see above.
+- Without the steps above, a user rings only while your app is open and signed in.
 - After 45 seconds the call is missed.
 - While your app is open, it plays the ringtone itself. React Native's `Vibration` works without another package.
 - On a bad network the call comes back by itself. After 30 seconds without network it ends.
