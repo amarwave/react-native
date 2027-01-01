@@ -56,10 +56,14 @@ jobs:
 
   # On another Mac, with iOS 18: the simulator of iOS 26 is too slow on these computers.
   calls:
-    name: Calls in the simulator
+    name: Calls in the simulator, ${{ matrix.net }}
     needs: app
     runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix: { net: [udp, tcp] }
     timeout-minutes: 30
+    env: { NET: "${{ matrix.net }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

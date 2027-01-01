@@ -21,6 +21,7 @@
     "src",
     "calls",
     "android/build.gradle",
+    "android/keep.pro",
     "android/src",
     "ios",
     "amarwave-react-native.podspec"

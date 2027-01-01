@@ -10,6 +10,7 @@ android {
 
   defaultConfig {
     minSdkVersion fromApp('minSdkVersion', 24)
+    consumerProguardFiles 'keep.pro'
   }
 
   compileOptions {

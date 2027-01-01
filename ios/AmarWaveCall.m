@@ -14,6 +14,29 @@
 
 RCT_EXPORT_MODULE()
 
+- (instancetype)init {
+  if (self = [super init]) [AmarWaveCall smallFirstPacket];
+  return self;
+}
+
+/**
+ * [LivekitReactNative setup] puts the start of the encryption into the first packets, and they
+ * get bigger than 512 bytes. The media server closes a TCP connection that starts so, and in a
+ * network without UDP no call connects (github.com/livekit/livekit/issues/5423).
+ * By name, because an app without calls has no LiveKit. first.ts makes this run early enough.
+ */
++ (void)smallFirstPacket {
+  Class type = NSClassFromString(@"LKRNWebRTCModuleOptions");
+  if (![type respondsToSelector:@selector(sharedInstance)]) return;
+  id options = [type performSelector:@selector(sharedInstance)];
+  if (![options respondsToSelector:@selector(fieldTrials)] || ![options respondsToSelector:@selector(setFieldTrials:)]) return;
+  NSDictionary *trials = [options valueForKey:@"fieldTrials"];
+  if (trials[@"WebRTC-IceHandshakeDtls"] == nil) return;
+  NSMutableDictionary *others = [trials mutableCopy];
+  [others removeObjectForKey:@"WebRTC-IceHandshakeDtls"];
+  [options setValue:others forKey:@"fieldTrials"];
+}
+
 + (BOOL)requiresMainQueueSetup { return NO; }
 - (dispatch_queue_t)methodQueue { return dispatch_get_main_queue(); }
 

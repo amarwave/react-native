@@ -1,4 +1,5 @@
 /** What calls use of the phone and of LiveKit. */
+import './first'; // before LiveKit
 import { AppRegistry, AppState, DeviceEventEmitter, NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import { AndroidAudioTypePresets, AudioSession, registerGlobals, setupIOSAudioManagement, type AppleAudioConfiguration } from '@livekit/react-native';
 import type { CallNotification, CallRinging } from './types';
